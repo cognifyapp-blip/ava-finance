@@ -1,0 +1,94 @@
+{
+  "theme": "Light Theme",
+  "archetype": "Archetype 1 (Organic & Earthy)",
+  "color_palette": {
+    "background": "bg-[#FDFCF8] (Cream/Warm Off-White)",
+    "surface": "bg-white",
+    "primary": "bg-amber-600 hover:bg-amber-700 (Gold/Amber from brand)",
+    "primary_light": "bg-amber-50 text-amber-900",
+    "text": {
+      "main": "text-stone-900",
+      "muted": "text-stone-500"
+    },
+    "border": "border-stone-200",
+    "status": {
+      "success": "bg-emerald-50 text-emerald-700",
+      "review": "bg-amber-50 text-amber-700",
+      "risk": "bg-rose-50 text-rose-700"
+    },
+    "kpi_accents": {
+      "invoices": "bg-indigo-50 text-indigo-600",
+      "bills": "bg-amber-50 text-amber-600",
+      "cash": "bg-emerald-50 text-emerald-600",
+      "overdue": "bg-rose-50 text-rose-600"
+    }
+  },
+  "typography": {
+    "heading_font": "Playfair Display, serif (For Ava persona, greetings, and top-level headers)",
+    "body_font": "Outfit, sans-serif (For dense UI, numbers, standard text)",
+    "h1": "text-4xl tracking-tight text-stone-900 font-serif font-medium",
+    "h2": "text-2xl tracking-tight text-stone-900 font-serif font-medium",
+    "h3": "text-lg font-medium text-stone-900 font-sans",
+    "body": "text-sm text-stone-600 font-sans leading-relaxed",
+    "label": "text-xs font-semibold uppercase tracking-[0.1em] text-stone-500",
+    "numbers": "font-sans font-medium tracking-tight"
+  },
+  "layout_spacing": {
+    "dashboard_grid": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6",
+    "card_padding": "p-6 sm:p-8",
+    "border_radius": "rounded-2xl for primary cards, rounded-xl for inner elements",
+    "sidebar": "w-64 fixed left-0 top-0 bottom-0 bg-stone-50 border-r border-stone-200"
+  },
+  "components": {
+    "kpi_tile": {
+      "structure": "bg-white rounded-2xl p-6 shadow-sm border border-stone-100 flex flex-col hover:shadow-md transition-shadow",
+      "icon_wrapper": "w-10 h-10 rounded-xl flex items-center justify-center mb-4 mix-blend-multiply",
+      "value": "text-3xl font-sans font-semibold text-stone-900 mt-2",
+      "label": "text-sm text-stone-500 font-medium",
+      "trend": "text-xs font-medium px-2 py-1 rounded-full w-fit mt-2 inline-block"
+    },
+    "ava_chat_card": {
+      "structure": "bg-white rounded-2xl border border-stone-200 shadow-sm flex flex-col h-full",
+      "header": "flex items-center gap-3 p-4 border-b border-stone-100",
+      "message_bubble": "p-4 bg-stone-50 rounded-2xl rounded-tl-none border border-stone-100 text-sm text-stone-800 leading-relaxed",
+      "action_chips": "flex flex-wrap gap-2 mt-4"
+    },
+    "approvals_queue": {
+      "row": "flex items-center justify-between p-4 border-b border-stone-100 hover:bg-stone-50 transition-colors group cursor-pointer",
+      "badge": "px-2.5 py-1 rounded-full text-xs font-medium border"
+    },
+    "sidebar_nav": {
+      "item": "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors text-stone-600 hover:bg-stone-100 hover:text-stone-900",
+      "active": "bg-amber-50 text-amber-900 border-l-2 border-amber-600 rounded-l-none",
+      "autonomy_widget": "mt-auto p-4 mx-4 mb-4 bg-stone-100 rounded-xl border border-stone-200 flex flex-col gap-2"
+    },
+    "autonomy_meter": {
+      "track": "h-1.5 bg-stone-200 rounded-full w-full overflow-hidden",
+      "fill": "h-full bg-gradient-to-r from-amber-300 to-amber-600 rounded-full w-4/5",
+      "label": "text-xs font-medium text-stone-500 uppercase tracking-wide"
+    }
+  },
+  "media": {
+    "logo_url": "https://customer-assets.emergentagent.com/job_4210854c-f4c6-422e-9a4b-4e135eae2819/artifacts/i2vhrq41_ChatGPT%20Image%20Jun%2016%2C%202026%2C%2007_32_44%20PM.png",
+    "ava_avatar": "https://customer-assets.emergentagent.com/job_4210854c-f4c6-422e-9a4b-4e135eae2819/artifacts/i2vhrq41_ChatGPT%20Image%20Jun%2016%2C%202026%2C%2007_32_44%20PM.png",
+    "empty_state_illustration": "https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=800&q=80",
+    "avatar_fallback": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=150&q=80"
+  },
+  "animations": {
+    "card_hover": "transition-all duration-300 hover:-translate-y-1 hover:shadow-md",
+    "list_stagger": "animate-in slide-in-from-bottom-4 fade-in duration-500 fill-mode-both"
+  },
+  "testing": {
+    "attribute": "data-testid",
+    "convention": "kebab-case, role-based, e.g. data-testid='approve-invoice-button'"
+  },
+  "instructions_to_main_agent": [
+    "You MUST use HTML and Tailwind directly for complex layouts (e.g., F-Pattern dashboard, Ava Chat cards) rather than rigid Shadcn Card wrappers, prioritizing grid spans and absolute positioning where necessary.",
+    "Do NOT use Inter or Roboto. Use Playfair Display for 'Ava' brand moments (greetings, large numbers) and Outfit for all functional UI text.",
+    "Use Phosphor Icons (or lucide-react if Phosphor unavailable) for clean, high-end iconography.",
+    "Tint all grays/neutrals towards warm 'stone' (Tailwind stone palette) to match the Organic & Earthy archetype. Pure grays (slate/gray) are forbidden.",
+    "For the Ava avatar, use the provided logo_url in a circular container with an amber-50 background.",
+    "Apply 'data-testid' securely to every button, navigation link, and table row for automation.",
+    "Ensure 'Autonomy Level' is visually represented as a trusted widget in the bottom-left sidebar."
+  ]
+}
