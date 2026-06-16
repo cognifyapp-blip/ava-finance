@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 2 re-test confirms the Ava Chat streaming fix works end-to-end. Backend pytest 26/27 (unchanged). Frontend Ava chat now renders streamed assistant deltas (visible at ~1s, full 226-char response), persists conversation, sidebar lists new conv after reload, and clicking it reloads BOTH user and assistant messages from DB. Smoke re-test of login → dashboard KPIs + Ava morning card + Recharts cash-flow chart + approvals Pending tab + approve action + audit log + invoices list all passing.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/approvals/{company_id}", "issue": "test_approvals_list expects >=7 but returns 5 because prior approve actions across runs decremented pending count. Seed is idempotent only on empty firms collection; consider a force-reset endpoint or relax the assertion."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Dashboard", "issues": ["Recharts still emits two 'width(-1) and height(-1)' warnings on first paint. Visual is fine after layout settles; consider setting min height on ResponsiveContainer wrapper."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_ava_finance_os.py", "/app/test_reports/pytest/pytest_results_iter2.xml"],
+  "action_items": [
+    "[LOW] Make seed.seed() force-reset optionally so backend test_approvals_list is stable across runs (or change the assertion to >=5).",
+    "[LOW] Add min height to dashboard Recharts ResponsiveContainer parent to suppress width(-1)/height(-1) warnings.",
+    "[LOW/Doc] Document login redirect — app navigates to '/' (Home) not '/dashboard' after login; tests/specs should reflect this."
+  ],
+  "critical_code_review_comments": [
+    "AvaChat fix is correct: deferring setConvId until after stream + skipNextLoadRef guard prevents the messages-refetch useEffect from wiping the optimistic assistant bubble. Verified live: assistant bubble streams in then persists across reload.",
+    "Consider also setting skipNextLoadRef BEFORE setConvId in onConv path if you ever want to setConvId during the stream (currently fine since deferred).",
+    "seed.seed() idempotency caveat unchanged — test data drift across runs.",
+    "ava_service.stream_ava should log model exceptions (still applies)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "96% (26/27)", "frontend": "100% on critical Ava chat + smoke flows"},
+  "test_credentials": "sarah@brightline.co / Ava2026!",
+  "seed_data_creation": "No new seed; reused existing.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Ava streaming chat is fully fixed. Login redirects to '/' (Home/dashboard), not '/dashboard' — use page.url check or selector wait instead of URL pattern. Sidebar testids: nav-home/ava/workfeed/approvals/invoices/bills/banking/receivables/reports/contacts/audit/settings. Approval rows: approval-{id}. Invoice rows: invoice-{id} (46 present). Approve button is plain text 'Approve'. Backend test_approvals_list expected count is stale; either reset seed or relax assertion.",
+  "rca of the issue": "Previously the AvaChat send() called setConvId(newConv) mid-stream when the backend emitted the 'conv' event; this triggered the [convId]-deps useEffect that called api.messages(convId).then(setMessages), overwriting the optimistic streaming bubble with the partial DB snapshot (no assistant content yet). The applied fix defers setConvId until onDone and sets skipNextLoadRef.current = true so the messages-refetch effect is skipped on that convId change. Verified: assistant bubble visible at ~1s, full content 226 chars, persists in DB and renders correctly after reload."
+}

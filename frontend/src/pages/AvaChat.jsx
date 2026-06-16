@@ -26,6 +26,7 @@ export default function AvaChat() {
   const [streaming, setStreaming] = useState(false);
   const [model, setModel] = useState("claude");
   const bottomRef = useRef(null);
+  const skipNextLoadRef = useRef(false);
 
   const refreshConvs = useCallback(async () => {
     if (!companyId) return;
@@ -37,6 +38,7 @@ export default function AvaChat() {
 
   useEffect(() => {
     if (!convId) { setMessages([]); return; }
+    if (skipNextLoadRef.current) { skipNextLoadRef.current = false; return; }
     api.messages(convId).then(setMessages).catch(() => {});
   }, [convId]);
 
@@ -52,25 +54,26 @@ export default function AvaChat() {
     const optimisticAssistant = { id: `tmp-a-${Date.now()}`, role: "assistant", content: "", created_at: new Date().toISOString(), streaming: true };
     setMessages((m) => [...m, optimisticUser, optimisticAssistant]);
     setStreaming(true);
+    let newConv = convId;
     try {
-      let newConv = convId;
       await api.streamChat({
         message: msg, company_id: companyId, conversation_id: convId, model,
-        onConv: (id) => { newConv = id; if (!convId) setConvId(id); },
+        onConv: (id) => { newConv = id; /* defer setConvId until after stream to avoid messages refetch wiping optimistic bubble */ },
         onDelta: (chunk) => {
           setMessages((prev) => prev.map((m) =>
             m.id === optimisticAssistant.id ? { ...m, content: m.content + chunk } : m));
         },
         onDone: () => { /* committed by backend */ },
       });
-      if (!convId && newConv) {
-        setConvId(newConv);
-        refreshConvs();
-      } else {
-        refreshConvs();
-      }
       setMessages((prev) => prev.map((m) =>
         m.id === optimisticAssistant.id ? { ...m, streaming: false } : m));
+      // Only refresh conversation list; keep streamed messages visible
+      if (!convId && newConv) {
+        // Set convId WITHOUT triggering messages refetch by using a flag — easier: just refresh conv list
+        skipNextLoadRef.current = true;
+        setConvId(newConv);
+      }
+      refreshConvs();
     } catch (e) {
       toast.error(e.message || "Chat failed");
       setMessages((prev) => prev.filter((m) => m.id !== optimisticAssistant.id));
