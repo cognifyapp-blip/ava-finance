@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
-import { AvaLogo, AvaWordmark } from "@/components/AvaLogo";
+import { AvaLogo, AvaWordmark, AvaWordmarkOnDark } from "@/components/AvaLogo";
 import { Loader2, Lock, Mail } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,7 +27,7 @@ export default function Login() {
   return (
     <div className="min-h-screen flex bg-[#FDFCF8] font-body">
       <div className="flex-1 flex flex-col p-10">
-        <AvaWordmark />
+        <AvaWordmark height={36} />
         <div className="flex-1 flex flex-col justify-center max-w-md mx-auto w-full">
           <h1 className="font-display text-5xl tracking-tight text-stone-900 leading-tight">
             Welcome to <em className="text-amber-700 not-italic font-semibold">Ava</em>.
@@ -80,8 +80,10 @@ export default function Login() {
       <div className="hidden lg:flex flex-1 items-center justify-center bg-stone-900 relative overflow-hidden">
         <div className="absolute inset-0 opacity-30" style={{ backgroundImage: "radial-gradient(rgba(252,211,77,0.3) 1px, transparent 1px)", backgroundSize: "24px 24px" }} />
         <div className="relative z-10 text-center text-stone-100 max-w-md p-10">
-          <AvaLogo className="h-28 w-28 mx-auto" />
-          <h2 className="font-display text-4xl mt-6 leading-tight">A proactive finance employee, not software.</h2>
+          <div className="flex justify-center">
+            <AvaWordmarkOnDark height={88} />
+          </div>
+          <h2 className="font-display text-4xl mt-10 leading-tight">A proactive finance employee, not software.</h2>
           <p className="mt-4 text-stone-400 leading-relaxed">
             Ava processes invoices, reconciles bank accounts, flags fraud, and escalates intelligently — with full audit-trail.
           </p>

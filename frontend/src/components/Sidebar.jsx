@@ -30,7 +30,7 @@ export function Sidebar({ approvalsCount = 0 }) {
   return (
     <aside className="w-64 shrink-0 bg-[#F8F4EC] border-r border-stone-200 flex flex-col" data-testid="sidebar">
       <div className="px-5 py-5 border-b border-stone-200/70">
-        <AvaWordmark />
+        <AvaWordmark height={32} />
       </div>
       <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto thin-scroll">
         {NAV.map((n) => (

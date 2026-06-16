@@ -1,26 +1,71 @@
 import React from "react";
 import { LOGO_URL } from "@/constants/testIds";
 
-export function AvaLogo({ className = "h-9 w-9" }) {
+/**
+ * The source PNG is 2048×2048 with the wordmark centred. After measuring,
+ * the actual logo+text band is roughly 56% wide and 16% tall, ratio ~3.5:1.
+ * We render a container with that aspect and scale the image so the band fills it.
+ */
+const wordmarkBg = {
+  backgroundImage: `url(${LOGO_URL})`,
+  backgroundRepeat: "no-repeat",
+  backgroundPosition: "center",
+  backgroundSize: "180% auto",
+  backgroundColor: "#000",
+};
+
+/**
+ * Full official wordmark logo (icon + "Ava Finance OS" text).
+ */
+export function AvaWordmark({ height = 36 }) {
   return (
-    <img
-      src={LOGO_URL}
-      alt="Ava Finance OS"
-      className={`${className} object-contain`}
-      data-testid="ava-logo"
+    <div
+      data-testid="ava-wordmark"
+      className="rounded-lg overflow-hidden"
+      style={{
+        ...wordmarkBg,
+        height,
+        width: height * 3.5,
+      }}
+      aria-label="Ava Finance OS"
     />
   );
 }
 
-export function AvaWordmark() {
+/**
+ * Wordmark on already-dark backgrounds.
+ */
+export function AvaWordmarkOnDark({ height = 72 }) {
   return (
-    <div className="flex items-center gap-2.5" data-testid="ava-wordmark">
-      <AvaLogo className="h-8 w-8" />
-      <div className="flex flex-col leading-none">
-        <span className="font-display text-[19px] tracking-tight text-stone-900">Ava</span>
-        <span className="text-[10px] uppercase tracking-[0.18em] text-stone-500 mt-0.5">Finance OS</span>
-      </div>
-    </div>
+    <div
+      data-testid="ava-wordmark-dark"
+      style={{
+        ...wordmarkBg,
+        height,
+        width: height * 3.5,
+        backgroundColor: "transparent",
+      }}
+      aria-label="Ava Finance OS"
+    />
+  );
+}
+
+/**
+ * Floral mandala icon only — crops to the left icon area of the wordmark.
+ */
+export function AvaLogo({ className = "h-9 w-9" }) {
+  return (
+    <div className={`${className} relative overflow-hidden rounded-md`}
+         data-testid="ava-logo"
+         style={{
+           backgroundImage: `url(${LOGO_URL})`,
+           backgroundRepeat: "no-repeat",
+           backgroundPosition: "30% center",
+           backgroundSize: "350% auto",
+           backgroundColor: "#000",
+         }}
+         aria-label="Ava Finance OS"
+    />
   );
 }
 
@@ -28,11 +73,17 @@ export function AvaAvatar({ size = 36, withHalo = false, online = false }) {
   return (
     <div className="relative inline-flex" data-testid="ava-avatar">
       <div
-        className={`rounded-full bg-amber-50 flex items-center justify-center overflow-hidden ${withHalo ? "ava-halo" : ""}`}
-        style={{ width: size, height: size }}
-      >
-        <img src={LOGO_URL} alt="Ava" className="w-[78%] h-[78%] object-contain" />
-      </div>
+        className={`rounded-full overflow-hidden ${withHalo ? "ava-halo" : ""}`}
+        style={{
+          width: size,
+          height: size,
+          backgroundImage: `url(${LOGO_URL})`,
+          backgroundRepeat: "no-repeat",
+          backgroundPosition: "30% center",
+          backgroundSize: "350% auto",
+          backgroundColor: "#0a0a0a",
+        }}
+      />
       {online && (
         <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white"></span>
       )}

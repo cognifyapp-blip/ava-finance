@@ -30,7 +30,7 @@ export default function Register() {
   return (
     <div className="min-h-screen bg-[#FDFCF8] font-body flex flex-col items-center px-6 py-10">
       <div className="w-full max-w-lg">
-        <AvaWordmark />
+        <AvaWordmark height={36} />
         <h1 className="font-display text-4xl mt-10 text-stone-900">Register your firm</h1>
         <p className="mt-2 text-stone-500">Set up Ava for your accounting firm — invite staff and connect clients after.</p>
         <form onSubmit={submit} className="mt-8 space-y-4">
