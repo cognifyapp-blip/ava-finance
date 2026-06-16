@@ -1,0 +1,43 @@
+{
+  "summary": "First test iteration for Ava Finance OS. Backend tested with 27-test pytest suite covering auth, multi-tenant, dashboard, invoices, approvals, bank, autonomy, Ava streaming chat, briefing and RBAC: 26/27 pass. Frontend smoke-tested via Playwright on login, dashboard, sidebar, approvals, invoices, Ava chat. Login + dashboard + KPIs + charts + invoices + approvals render with real seeded data. Two notable issues: (1) Ava Chat does NOT visibly render the streaming assistant message in the UI (backend stream works and persists messages correctly), (2) sidebar/approval data-testid names diverge from the request spec.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/approvals/{company_id}?status_filter=pending", "issue": "Returned 6 pending instead of seeded 7 because a prior test approved one. State persists across runs (seed.seed() is idempotent only when firms collection is empty). Not a bug per se; consider a /api/_seed reset endpoint or making seed re-runnable for testing."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AvaChat.jsx", "issue": "After sending a user message, the streaming assistant response is NOT rendered in the message panel. Only the user bubble appears. Backend SSE stream returns deltas correctly and the assistant message persists in DB (verified via /api/ava/messages/{conv_id} which returns both 'user' and 'assistant' roles), so the bug is in the frontend SSE parser / message-list state update in streamChat or AvaChat.jsx. After 12s wait the assistant content was still not visible.", "selector": "AvaChat message list", "priority": "HIGH"},
+      {"component": "Sidebar nav data-testids", "issue": "Spec mentions nav-dashboard / nav-vendors / nav-customers / nav-tasks but implementation uses nav-home / nav-contacts / nav-receivables / nav-reports. 12 nav items present but with different names. Either update spec or rename testids for consistency.", "selector": "[data-testid^=\"nav-\"]", "priority": "LOW"},
+      {"component": "Approvals page rows", "issue": "Rows use data-testid pattern 'approval-{id}' not 'approval-row-{id}' as stated in spec. Functionally fine but breaks the documented testid contract.", "selector": "[data-testid^=\"approval-\"]", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Ava Chat streaming", "issue": "SSE stream events reach the server and persist messages, but front-end does not append assistant deltas to the visible message list during streaming. Investigate streamChat() SSE parser in /app/frontend/src/lib/api.js and the consumer in /app/frontend/src/pages/AvaChat.jsx (likely the delta callback is not updating state or escape-sequence \\n decoding fails).", "affected_selectors": ["AvaChat message list"]}
+    ],
+    "design_issues": [
+      {"screen": "Dashboard", "issues": ["Recharts emits 'width(-1) and height(-1) of chart should be greater than 0' console warnings on first paint. Visual is fine after layout settles but ResponsiveContainer needs an explicit min height or a wrapper with sized parent."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_ava_finance_os.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "[HIGH] Fix Ava Chat frontend so streamed assistant deltas render in the message panel during/after streaming. Inspect lib/api.js streamChat SSE parser (it must decode 'data:' lines including escaped \\n) and AvaChat.jsx state updates.",
+    "[LOW] Align sidebar data-testids and approval row testids with the documented spec (nav-dashboard/vendors/customers/tasks vs current naming; approval-row-{id}).",
+    "[LOW] Fix ResponsiveContainer parent sizing on Dashboard to remove Recharts width(-1) warning."
+  ],
+  "critical_code_review_comments": [
+    "ava_service.stream_ava swallows exceptions and yields an apology string but does not surface model errors to logs — add log.exception so production debugging is possible.",
+    "server.py SSE 'delta' encoding uses chunk.replace('\\n','\\\\n') but the frontend parser must reverse this; this is the likely culprit of the chat not rendering. Verify the frontend lib/api.js streamChat splits 'event:'/'data:' pairs correctly and reverses the \\n escape.",
+    "seed.seed() resets every collection then auto-runs only when firms collection is empty; this means once approvals/invoices are mutated by tests, subsequent runs see stale data. Provide a force-reset switch.",
+    "/api/invoices/extract calls real Gemini and on failure returns HTTP 500 — consider returning 502 or a structured error with the partial extraction.",
+    "JWT_SECRET default 'dev-secret' is acceptable but ensure prod overrides it (it is overridden in .env, good)."
+  ],
+  "updated_files": ["/app/backend/tests/test_ava_finance_os.py (new test suite)"],
+  "success_rate": {"backend": "96% (26/27)", "frontend": "70% (login/dashboard/invoices/approvals OK; Ava chat assistant rendering broken)"},
+  "test_credentials": "sarah@brightline.co / Ava2026! (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Used existing auto-seeded data only. No new seed data created.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend is solid; rerun pytest backend/tests/test_ava_finance_os.py after Ava chat frontend fix. Critical bug to retest: Send a message in /ava and confirm the assistant response actually appears in the message panel (not just persists in DB). Use the existing testids; sidebar uses nav-home/ava/workfeed/approvals/invoices/bills/banking/receivables/reports/contacts/audit/settings. Approval rows use data-testid approval-{id}.",
+  "rca of the issue": "Ava chat broken-rendering RCA: backend SSE encodes newlines via chunk.replace('\\n','\\\\n') and emits 'event: delta\\ndata: ...\\n\\n'. If frontend streamChat (in /app/frontend/src/lib/api.js) does not (a) buffer partial reads, (b) split into event/data pairs, and (c) reverse '\\\\n' back to '\\n' before appending to the message state, the deltas will silently no-op. Backend test directly confirmed deltas arrive and assistant message persists — so the bug is wholly client-side. Reproduce: open /ava, type 'hello', click send, wait 10s — user bubble appears, no assistant bubble. Mitigation: fix streamChat parser; ensure callbacks update React state via functional setState so streaming chunks accumulate."
+}
