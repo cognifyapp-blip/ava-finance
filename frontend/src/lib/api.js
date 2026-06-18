@@ -22,6 +22,11 @@ export const api = {
   login: (email, password) => http.post("/auth/login", { email, password }).then((r) => r.data),
   registerFirm: (data) => http.post("/auth/register-firm", data).then((r) => r.data),
   me: () => http.get("/auth/me").then((r) => r.data),
+  verifyEmail: (email, token) => http.post("/auth/verify-email", { email, token }).then((r) => r.data),
+  resendVerification: (email) => http.post("/auth/resend-verification", { email }).then((r) => r.data),
+  forgotPassword: (email) => http.post("/auth/forgot-password", { email }).then((r) => r.data),
+  resetPassword: (email, token, new_password) =>
+    http.post("/auth/reset-password", { email, token, new_password }).then((r) => r.data),
 
   companies: () => http.get("/companies").then((r) => r.data),
   createCompany: (data) => http.post("/companies", data).then((r) => r.data),

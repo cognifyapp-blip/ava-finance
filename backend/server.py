@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import List, Optional, Any, Dict
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, status
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, UploadFile, File, Form, Header, status
 from fastapi.responses import StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -26,8 +26,17 @@ from models import (  # noqa: E402
     AvaConversation, AvaMessage, RegisterFirmRequest, LoginRequest,
     TokenResponse, CompanyCreate, UserCreate, ChatRequest, ApprovalDecision,
     InvoiceCreate, AutonomySettings, AnomalyFlag, LineItem, now_iso, new_id,
+    VerifyEmailRequest, ForgotPasswordRequest, ResetPasswordRequest,
+    ResendVerificationRequest,
 )
 from ava_service import stream_ava, generate_text, MODEL_REGISTRY  # noqa: E402
+from usage import check_and_increment, usage_summary  # noqa: E402
+from login_guard import check_not_locked, register_failure, register_success  # noqa: E402
+from email_service import send_verification_email, send_password_reset_email  # noqa: E402
+import storage  # noqa: E402
+import hashlib  # noqa: E402
+import secrets  # noqa: E402
+from datetime import datetime, timedelta, timezone  # noqa: E402
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("ava")
@@ -43,7 +52,59 @@ def public_user(u: dict) -> UserPublic:
         id=u["id"], firm_id=u["firm_id"], email=u["email"], name=u["name"],
         role=u["role"], avatar_url=u.get("avatar_url"),
         company_ids=u.get("company_ids", []),
+        email_verified=bool(u.get("email_verified", False)),
     )
+
+
+def _hash_token(t: str) -> str:
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def _utc_iso(delta_minutes: int = 0) -> str:
+    return (datetime.now(timezone.utc) + timedelta(minutes=delta_minutes)).isoformat()
+
+
+async def _issue_email_token(email: str, kind: str, ttl_minutes: int) -> str:
+    """Generate, hash and persist a one-time email token. Returns the raw token."""
+    raw = secrets.token_urlsafe(32)
+    # Invalidate any prior unused tokens of the same kind for the email.
+    await db.email_tokens.update_many(
+        {"email": email, "kind": kind, "used": False},
+        {"$set": {"used": True, "invalidated": True}},
+    )
+    await db.email_tokens.insert_one({
+        "email": email,
+        "kind": kind,
+        "token_hash": _hash_token(raw),
+        "used": False,
+        "created_at": _utc_iso(),
+        "expires_at": _utc_iso(ttl_minutes),
+    })
+    return raw
+
+
+async def _consume_email_token(email: str, raw_token: str, kind: str) -> bool:
+    rec = await db.email_tokens.find_one({
+        "email": email,
+        "kind": kind,
+        "token_hash": _hash_token(raw_token),
+        "used": False,
+    })
+    if not rec:
+        return False
+    try:
+        exp = datetime.fromisoformat(rec["expires_at"])
+        if exp.tzinfo is None:
+            exp = exp.replace(tzinfo=timezone.utc)
+        if exp < datetime.now(timezone.utc):
+            return False
+    except Exception:
+        return False
+    await db.email_tokens.update_one({"_id": rec["_id"]}, {"$set": {"used": True, "consumed_at": _utc_iso()}})
+    return True
+
+
+REQUIRE_VERIFY = os.environ.get("REQUIRE_EMAIL_VERIFICATION", "true").lower() == "true"
 
 
 def clean(doc: dict) -> dict:
@@ -90,7 +151,7 @@ async def root():
 
 # --------------- auth ---------------
 
-@api.post("/auth/register-firm", response_model=TokenResponse)
+@api.post("/auth/register-firm")
 async def register_firm(body: RegisterFirmRequest):
     if await db.users.find_one({"email": body.admin_email}):
         raise HTTPException(409, "Email already registered")
@@ -112,25 +173,105 @@ async def register_firm(body: RegisterFirmRequest):
     user = User(
         firm_id=firm["id"], email=body.admin_email, name=body.admin_name,
         password_hash=hash_password(body.password), role="admin",
+        email_verified=False,
     ).model_dump()
     await db.users.insert_one(user)
 
-    token = create_token(user["id"], firm["id"])
     await log_audit(firm["id"], user["id"], user["name"], "firm.register",
                     "firm", f"Registered firm {firm['name']}", firm["id"])
+
+    # Send verification email
+    raw_token = await _issue_email_token(body.admin_email, "verify", ttl_minutes=24 * 60)
+    sent = await send_verification_email(body.admin_email, body.admin_name, raw_token)
+
+    return {
+        "message": "Registration successful. Please check your email to verify your account before signing in.",
+        "email": body.admin_email,
+        "email_sent": sent,
+    }
+
+
+@api.post("/auth/verify-email", response_model=TokenResponse)
+async def verify_email(body: VerifyEmailRequest):
+    ok = await _consume_email_token(body.email, body.token, "verify")
+    if not ok:
+        raise HTTPException(400, "Invalid or expired verification link.")
+    user = await db.users.find_one({"email": body.email}, {"_id": 0})
+    if not user:
+        raise HTTPException(404, "User not found")
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"email_verified": True, "verified_at": now_iso(), "updated_at": now_iso()}},
+    )
+    user["email_verified"] = True
+    firm = clean(await db.firms.find_one({"id": user["firm_id"]}))
+    companies = await list_clean(db.companies.find({"firm_id": user["firm_id"]}))
+    token = create_token(user["id"], user["firm_id"])
     return TokenResponse(
         access_token=token, user=public_user(user),
-        firm=Firm(**firm), companies=[Company(**company)],
+        firm=Firm(**firm), companies=[Company(**c) for c in companies],
     )
+
+
+@api.post("/auth/resend-verification")
+async def resend_verification(body: ResendVerificationRequest):
+    user = await db.users.find_one({"email": body.email}, {"_id": 0})
+    if user and not user.get("email_verified"):
+        raw = await _issue_email_token(body.email, "verify", ttl_minutes=24 * 60)
+        await send_verification_email(body.email, user["name"], raw)
+    return {"message": "If an unverified account exists for that email, a new verification link has been sent."}
+
+
+@api.post("/auth/forgot-password")
+async def forgot_password(body: ForgotPasswordRequest):
+    user = await db.users.find_one({"email": body.email}, {"_id": 0})
+    if user:
+        raw = await _issue_email_token(body.email, "reset", ttl_minutes=60)
+        await send_password_reset_email(body.email, user.get("name", ""), raw)
+    return {"message": "If an account exists for that email, a password reset link has been sent."}
+
+
+@api.post("/auth/reset-password")
+async def reset_password(body: ResetPasswordRequest):
+    if len(body.new_password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters.")
+    ok = await _consume_email_token(body.email, body.token, "reset")
+    if not ok:
+        raise HTTPException(400, "Invalid or expired reset link.")
+    user = await db.users.find_one({"email": body.email}, {"_id": 0})
+    if not user:
+        raise HTTPException(404, "User not found")
+    await db.users.update_one(
+        {"id": user["id"]},
+        {"$set": {"password_hash": hash_password(body.new_password), "updated_at": now_iso()}},
+    )
+    await register_success(body.email)
+    await log_audit(user["firm_id"], user["id"], user.get("name", ""), "auth.password_reset",
+                    "user", "Password reset via email link", user["id"])
+    return {"message": "Password updated. You can now sign in."}
 
 
 @api.post("/auth/login", response_model=TokenResponse)
 async def login(body: LoginRequest):
+    await check_not_locked(body.email)
     user = await db.users.find_one({"email": body.email}, {"_id": 0})
     if not user or not verify_password(body.password, user["password_hash"]):
+        attempts = await register_failure(body.email)
+        from login_guard import MAX_ATTEMPTS, LOCKOUT_MINUTES
+        if attempts >= MAX_ATTEMPTS:
+            raise HTTPException(
+                429,
+                f"Too many failed attempts. Account temporarily locked for {LOCKOUT_MINUTES} minutes.",
+            )
         raise HTTPException(401, "Invalid credentials")
     if not user.get("active", True):
         raise HTTPException(403, "Account disabled")
+    if REQUIRE_VERIFY and not user.get("email_verified", False):
+        raise HTTPException(
+            403,
+            "Please verify your email before signing in. Check your inbox for the verification link.",
+        )
+    await register_success(body.email)
     firm = clean(await db.firms.find_one({"id": user["firm_id"]}))
     companies = await list_clean(db.companies.find({"firm_id": user["firm_id"]}))
     token = create_token(user["id"], user["firm_id"])
@@ -323,18 +464,19 @@ async def extract_invoice(company_id: str = Form(...), file: UploadFile = File(.
                           user: dict = Depends(get_current_user)):
     """Upload a PDF/image and extract structured invoice data with Claude vision."""
     await assert_company(user, company_id)
-    upload_dir = ROOT / "uploads"
-    upload_dir.mkdir(exist_ok=True)
-    fname = f"{new_id()}_{file.filename}"
-    path = upload_dir / fname
+    await check_and_increment(user["firm_id"], "extract")
+
     content = await file.read()
-    with open(path, "wb") as fh:
-        fh.write(content)
+    mime = file.content_type or ("application/pdf" if file.filename.lower().endswith(".pdf") else "image/png")
+    # Persist to GridFS so the file survives container restarts/redeploys
+    gridfs_id = await storage.save_bytes(file.filename, content, mime, user["firm_id"], company_id)
+    # Materialise a temp copy for the LLM client (it needs a filesystem path)
+    suffix = Path(file.filename).suffix or (".pdf" if "pdf" in mime else ".png")
+    tmp_path = await storage.to_temp_path(gridfs_id, suffix=suffix)
 
     # Try Gemini vision via emergentintegrations (supports PDF/image attachments)
     from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType, TextDelta, StreamDone
 
-    mime = file.content_type or ("application/pdf" if file.filename.lower().endswith(".pdf") else "image/png")
     prompt = (
         "Extract this invoice into strict JSON with keys: "
         "vendor_name, invoice_number, po_number, invoice_date (ISO), due_date (ISO), "
@@ -352,7 +494,7 @@ async def extract_invoice(company_id: str = Form(...), file: UploadFile = File(.
     try:
         async for ev in chat.stream_message(UserMessage(
             text=prompt,
-            file_contents=[FileContentWithMimeType(file_path=str(path), mime_type=mime)],
+            file_contents=[FileContentWithMimeType(file_path=tmp_path, mime_type=mime)],
         )):
             if isinstance(ev, TextDelta):
                 parts.append(ev.content)
@@ -360,7 +502,10 @@ async def extract_invoice(company_id: str = Form(...), file: UploadFile = File(.
                 break
     except Exception as e:
         log.exception("extract failed")
+        storage.cleanup(tmp_path)
         raise HTTPException(500, f"Extraction failed: {type(e).__name__}: {e}")
+    finally:
+        storage.cleanup(tmp_path)
 
     raw = "".join(parts).strip()
     # try to find a JSON object
@@ -401,7 +546,7 @@ async def extract_invoice(company_id: str = Form(...), file: UploadFile = File(.
         line_items=line_items,
         status="needs_review", confidence=confidence,
         ava_reasoning="Extracted from uploaded document. Please verify totals and PO match before approval.",
-        source_file=fname, extracted_raw=data,
+        source_file=gridfs_id, extracted_raw=data,
     ).model_dump()
 
     # Anomaly: duplicate check
@@ -417,7 +562,7 @@ async def extract_invoice(company_id: str = Form(...), file: UploadFile = File(.
     await db.invoices.insert_one(inv)
     await log_audit(user["firm_id"], "ava", "Ava", "invoice.extract", "invoice",
                     f"Extracted invoice {inv['invoice_number']} from {file.filename}",
-                    inv["id"], company_id, details={"file": fname, "confidence": confidence})
+                    inv["id"], company_id, details={"file_id": gridfs_id, "confidence": confidence})
 
     return clean(inv)
 
@@ -640,6 +785,7 @@ async def build_ava_context(firm_id: str, company_id: str, user: dict) -> Dict[s
 @api.post("/ava/chat")
 async def ava_chat(body: ChatRequest, user: dict = Depends(get_current_user)):
     await assert_company(user, body.company_id)
+    await check_and_increment(user["firm_id"], "chat")
     conv_id = body.conversation_id
     if not conv_id:
         conv = AvaConversation(
@@ -702,6 +848,7 @@ async def list_models():
 async def briefing(company_id: str, user: dict = Depends(get_current_user)):
     """Generate a proactive morning briefing using the LLM."""
     await assert_company(user, company_id)
+    await check_and_increment(user["firm_id"], "chat")
     ctx = await build_ava_context(user["firm_id"], company_id, user)
     prompt = (
         f"Generate a short proactive morning briefing for {user['name']}. "
@@ -715,10 +862,20 @@ async def briefing(company_id: str, user: dict = Depends(get_current_user)):
     return {"briefing": text}
 
 
-# --------------- seed (dev convenience) ---------------
+# --------------- usage caps ---------------
+
+@api.get("/usage")
+async def my_usage(user: dict = Depends(get_current_user)):
+    return await usage_summary(user["firm_id"])
+
+
+# --------------- seed (dev convenience, locked behind SEED_TOKEN) ---------------
 
 @api.post("/_seed")
-async def run_seed():
+async def run_seed(x_seed_token: Optional[str] = Header(default=None, alias="X-Seed-Token")):
+    expected = os.environ.get("SEED_TOKEN")
+    if not expected or x_seed_token != expected:
+        raise HTTPException(403, "Seed endpoint locked. Provide a valid X-Seed-Token header.")
     from seed import seed
     return await seed()
 
@@ -726,10 +883,19 @@ async def run_seed():
 # --------------- mount ---------------
 
 app.include_router(api)
+
+_origins_raw = os.environ.get("CORS_ORIGINS", "")
+_allowed_origins = [o.strip() for o in _origins_raw.split(",") if o.strip()]
+if not _allowed_origins or _allowed_origins == ["*"]:
+    # Refuse to silently fall back to wildcard in beta; log loudly.
+    log.warning("CORS_ORIGINS is empty or '*'. Setting safe default — only the configured FRONTEND_URL will be allowed.")
+    fe = os.environ.get("FRONTEND_URL", "").strip().rstrip("/")
+    _allowed_origins = [fe] if fe else []
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+    allow_origins=_allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )

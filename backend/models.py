@@ -58,6 +58,8 @@ class User(BaseDoc):
     # Companies this user can access (empty = all in firm)
     company_ids: List[str] = Field(default_factory=list)
     active: bool = True
+    email_verified: bool = False
+    verified_at: Optional[str] = None
 
 
 class UserPublic(BaseModel):
@@ -68,6 +70,7 @@ class UserPublic(BaseModel):
     role: str
     avatar_url: Optional[str] = None
     company_ids: List[str] = []
+    email_verified: bool = False
 
 
 # ===== Finance entities =====
@@ -278,6 +281,25 @@ class RegisterFirmRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class VerifyEmailRequest(BaseModel):
+    email: EmailStr
+    token: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    email: EmailStr
+    token: str
+    new_password: str
+
+
+class ResendVerificationRequest(BaseModel):
+    email: EmailStr
 
 
 class TokenResponse(BaseModel):

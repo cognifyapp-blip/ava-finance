@@ -63,6 +63,7 @@ async def seed() -> dict:
             password_hash=hash_password(DEMO_PASSWORD),
             role="finance_manager",
             avatar_url="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80",
+            email_verified=True,
         ).model_dump(),
         User(
             firm_id=firm["id"], name="James Okafor",
@@ -70,6 +71,7 @@ async def seed() -> dict:
             password_hash=hash_password(DEMO_PASSWORD),
             role="cfo",
             avatar_url="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80",
+            email_verified=True,
         ).model_dump(),
         User(
             firm_id=firm["id"], name="Priya Naidoo",
@@ -77,6 +79,7 @@ async def seed() -> dict:
             password_hash=hash_password(DEMO_PASSWORD),
             role="procurement_manager",
             avatar_url="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&w=200&q=80",
+            email_verified=True,
         ).model_dump(),
         User(
             firm_id=firm["id"], name="Themba Mokoena",
@@ -84,6 +87,7 @@ async def seed() -> dict:
             password_hash=hash_password(DEMO_PASSWORD),
             role="accountant",
             avatar_url="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80",
+            email_verified=True,
         ).model_dump(),
     ]
     await db.users.insert_many(users)

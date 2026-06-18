@@ -22,3 +22,6 @@ async def ensure_indexes() -> None:
         await db[c].create_index("firm_id")
     await db.invoices.create_index([("company_id", 1), ("invoice_number", 1)])
     await db.ava_messages.create_index("conversation_id")
+    await db.llm_usage.create_index([("firm_id", 1), ("day", 1), ("kind", 1)], unique=True)
+    await db.email_tokens.create_index([("email", 1), ("kind", 1), ("token_hash", 1)])
+    await db.login_attempts.create_index("email", unique=True)

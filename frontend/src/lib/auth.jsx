@@ -45,7 +45,12 @@ export function AuthProvider({ children }) {
   };
 
   const registerFirm = async (data) => {
-    const res = await api.registerFirm(data);
+    // Backend now requires email verification first; no token returned here.
+    return await api.registerFirm(data);
+  };
+
+  const completeVerification = async (email, token) => {
+    const res = await api.verifyEmail(email, token);
     tokenStore.set(res.access_token);
     setUser(res.user); setFirm(res.firm); setCompanies(res.companies);
     setCompanyId(res.companies[0]?.id || "");
@@ -69,7 +74,7 @@ export function AuthProvider({ children }) {
   return (
     <AuthCtx.Provider
       value={{ user, firm, companies, companyId, setCompanyId, activeCompany,
-               loading, login, registerFirm, logout, refreshCompanies }}>
+               loading, login, registerFirm, completeVerification, logout, refreshCompanies }}>
       {children}
     </AuthCtx.Provider>
   );

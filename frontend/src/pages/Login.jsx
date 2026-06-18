@@ -65,6 +65,11 @@ export default function Login() {
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />} Sign in to Ava
             </button>
+            <div className="text-right">
+              <Link to="/forgot-password" className="text-sm text-stone-500 hover:text-amber-700" data-testid="goto-forgot">
+                Forgot password?
+              </Link>
+            </div>
           </form>
           <div className="mt-6 text-sm text-stone-500">
             Don't have an account?{" "}
